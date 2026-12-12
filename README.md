@@ -1,14 +1,12 @@
 # drift-sentinel
 
-**Eval score moved after a provider model update. You cannot tell whether the system regressed or the judge did.**
+**The score fell after a model update. Which model changed?**
+
+Score the same human-labelled examples with the old and new judges. In this example a quarter of the labels flip. Agreement with the human reviewers falls from 0.833 to 0.333, so the first thing to investigate is the judge.
+
+Compare the [baseline](examples/run_baseline.json) with the [new ratings](examples/run_current.json), or run the comparison locally.
 
 [![CI](https://github.com/homayoun-safarpour/judge-drift-sentinel/actions/workflows/ci.yml/badge.svg)](https://github.com/homayoun-safarpour/judge-drift-sentinel/actions/workflows/ci.yml)
-![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)
-![License](https://img.shields.io/badge/license-MIT-green)
-
-LLM-as-judge reliability: attribute eval-score movement to the system or the LLM judge using a frozen human anchor set and kappa.
-
-drift-sentinel is a small command-line check that tells whether a moved evaluation score came from the system under test or from the language-model judge that grades it. We built it because a judge behind an alias such as `-latest` can change without notice, whereas the score looks the same whichever one moved. Given a frozen set of human-labelled examples that the judge re-scores on every run, it compares the judge's kappa against those labels between two runs and blames the judge when kappa falls by more than 0.10. It prints a verdict and exits 0, 2 or 3, so that CI or an agent loop can stop on judge drift.
 
 ```bash
 git clone https://github.com/homayoun-safarpour/judge-drift-sentinel
@@ -31,7 +29,7 @@ That command exits 2. With `--current examples/run_current_system.json` it exits
 
 ![judge-drift-sentinel: two runs + frozen anchors is checked by judge kappa on human labels; the result is JUDGE_DRIFT with exit 2](docs/readme-flow.svg)
 
-[How it works](#how-it-works) · [Results](#what-each-result-means) · [Limits](#limits) · [Interview pack](docs/INTERVIEW.md) · [Cite](#citation) · Part of [a small open stack for checking AI agents and their judges](https://homayoun-safarpour.github.io)
+[How it works](#how-it-works) · [Exit codes](#what-each-result-means) · [Limits](#limits) · [More projects](https://homayoun-safarpour.github.io/#projects)
 
 The package is also on PyPI as `judge-drift-sentinel` ([docs/PUBLISH.md](docs/PUBLISH.md)). Contributors use `pip install -e ".[dev]"`.
 
@@ -108,7 +106,7 @@ Fixture map: [examples/README.md](examples/README.md).
 | `driftsentinel.history` | Timeline across many runs, with slow-decay detection |
 | `driftsentinel.cli` | `baseline`, `check`, `history`, `import-judgekit`, plain or `--json` |
 
-Interview pack: [docs/INTERVIEW.md](docs/INTERVIEW.md).
+[Questions about judge drift](docs/INTERVIEW.md).
 
 ## Import from judge-reliability-kit
 
