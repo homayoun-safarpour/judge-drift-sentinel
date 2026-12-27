@@ -30,8 +30,10 @@ def test_weekly_rescore_workflow_opens_issue_on_judge_drift() -> None:
         assert input_name in text
 
     # Both CLI modes the README table claims.
-    assert "drift-sentinel check" in text
-    assert "drift-sentinel history" in text
+    script = ROOT / ".github" / "scripts" / "weekly-rescore.sh"
+    assert "bash .github/scripts/weekly-rescore.sh" in text
+    assert "drift-sentinel check" in script.read_text(encoding="utf-8")
+    assert "drift-sentinel history" in script.read_text(encoding="utf-8")
 
     # Schedule / Resolve-paths defaults must not spam the intentional drift demo.
     assert "examples/anchors.jsonl" in text

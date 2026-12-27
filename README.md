@@ -127,7 +127,7 @@ Bare ratings work with `--human-labels gold.json`. An unknown `schema_version`, 
 
 ## CI: weekly anchor re-score
 
-[`.github/workflows/weekly-anchor-rescore.yml`](.github/workflows/weekly-anchor-rescore.yml) runs `check` or `history` every Monday at 06:00 UTC, or on demand with path and mode inputs. On `JUDGE_DRIFT` it opens or comments on an issue titled `JUDGE_DRIFT: weekly anchor re-score detected judge drift` and fails the run. It calls no model and uses only `GITHUB_TOKEN` with `issues: write`. Named test: `tests/test_weekly_rescore_workflow.py`.
+[`.github/workflows/weekly-anchor-rescore.yml`](.github/workflows/weekly-anchor-rescore.yml) runs `check` or `history` every Monday at 06:00 UTC, or on demand with path and mode inputs. On `JUDGE_DRIFT` it opens or comments on an issue titled `JUDGE_DRIFT: weekly anchor re-score detected judge drift` and fails the run. It calls no model and uses only `GITHUB_TOKEN` with `issues: write`. Named test: `tests/test_weekly_rescore_workflow.py`. It records the comparator and capture statuses separately. A configuration or capture failure, unknown status, or invalid routing receipt fails the run without a drift issue; a validated system-change verdict is green with a notice. The default schedule compares stored sample ratings, not a live model re-score. Local regression: `python -m unittest discover -s tests -p test_weekly_rescore_process.py`.
 
 ## Gate for agent-loop-engine
 
