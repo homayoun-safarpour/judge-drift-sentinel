@@ -72,6 +72,12 @@ jobs:
           IN_HISTORY_RUNS: ${{ inputs.history_runs }}
         run: |
           set -euo pipefail
+          for value in "$IN_ANCHORS" "$IN_BASELINE" "$IN_CURRENT" "$IN_MODE" "$IN_HISTORY_RUNS"; do
+            if [[ "$value" == *$'\n'* || "$value" == *$'\r'* ]]; then
+              echo "::error::Input paths and mode must be single-line." >&2
+              exit 1
+            fi
+          done
           echo "anchors=${IN_ANCHORS:-examples/anchors.jsonl}" >> "$GITHUB_OUTPUT"
           echo "baseline=${IN_BASELINE:-examples/run_baseline.json}" >> "$GITHUB_OUTPUT"
           echo "current=${IN_CURRENT:-examples/run_current_system.json}" >> "$GITHUB_OUTPUT"
@@ -80,34 +86,25 @@ jobs:
 
       - name: Re-score anchors with drift-sentinel
         id: sentinel
-        run: |
-          set +e
-          mode="${{ steps.cfg.outputs.mode }}"
-          if [ "$mode" = "history" ]; then
-            # shellcheck disable=SC2086
-            drift-sentinel history \
-              --anchors "${{ steps.cfg.outputs.anchors }}" \
-              --runs ${{ steps.cfg.outputs.history_runs }} \
-              --json | tee sentinel.json
-          else
-            drift-sentinel check \
-              --anchors "${{ steps.cfg.outputs.anchors }}" \
-              --baseline "${{ steps.cfg.outputs.baseline }}" \
-              --current "${{ steps.cfg.outputs.current }}" \
-              --json | tee sentinel.json
-          fi
-          code=$?
-          echo "exit_code=${code}" >> "$GITHUB_OUTPUT"
-          if [ -f sentinel.json ]; then
-            VERDICT="$(python -c "import json;d=json.load(open('sentinel.json'));v=d.get('verdict');print(v if v else ('JUDGE_DRIFT' if d.get('slow_decay') or any(s.get('verdict')=='JUDGE_DRIFT' for s in d.get('steps',[])) else ('HISTORY' if 'steps' in d else 'UNKNOWN')))")"
-            echo "verdict=${VERDICT}" >> "$GITHUB_OUTPUT"
-          fi
-          exit 0
+        shell: bash
+        env:
+          MODE: ${{ steps.cfg.outputs.mode }}
+          ANCHORS: ${{ steps.cfg.outputs.anchors }}
+          BASELINE: ${{ steps.cfg.outputs.baseline }}
+          CURRENT: ${{ steps.cfg.outputs.current }}
+          HISTORY_RUNS: ${{ steps.cfg.outputs.history_runs }}
+        run: bash .github/scripts/weekly-rescore.sh
 
       - name: Open or update GitHub issue on JUDGE_DRIFT
         if: steps.sentinel.outputs.exit_code == '2'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MODE: ${{ steps.cfg.outputs.mode }}
+          ANCHORS: ${{ steps.cfg.outputs.anchors }}
+          BASELINE: ${{ steps.cfg.outputs.baseline }}
+          CURRENT: ${{ steps.cfg.outputs.current }}
+          HISTORY_RUNS: ${{ steps.cfg.outputs.history_runs }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           TITLE="JUDGE_DRIFT: weekly anchor re-score detected judge drift"
@@ -120,12 +117,12 @@ jobs:
             echo
             echo "| Field | Value |"
             echo "| --- | --- |"
-            echo "| Mode | \`${{ steps.cfg.outputs.mode }}\` |"
-            echo "| Anchors | \`${{ steps.cfg.outputs.anchors }}\` |"
-            echo "| Baseline | \`${{ steps.cfg.outputs.baseline }}\` |"
-            echo "| Current | \`${{ steps.cfg.outputs.current }}\` |"
-            echo "| History runs | \`${{ steps.cfg.outputs.history_runs }}\` |"
-            echo "| Workflow run | ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }} |"
+            echo "| Mode | \`$MODE\` |"
+            echo "| Anchors | \`$ANCHORS\` |"
+            echo "| Baseline | \`$BASELINE\` |"
+            echo "| Current | \`$CURRENT\` |"
+            echo "| History runs | \`$HISTORY_RUNS\` |"
+            echo "| Workflow run | $RUN_URL |"
             echo
             echo '```json'
             cat sentinel.json
@@ -148,20 +145,21 @@ jobs:
           exit 1
 
       - name: Fail the job on tool/config errors
-        if: steps.sentinel.outputs.exit_code == '1'
+        if: steps.sentinel.outputs.exit_code != '0' && steps.sentinel.outputs.exit_code != '2' && steps.sentinel.outputs.exit_code != '3'
         run: |
-          echo "::error::drift-sentinel failed with a configuration or I/O error (exit 1)."
+          echo "::error::drift-sentinel failed or its receipt could not be validated."
           exit 1
 
       - name: Summarize non-drift outcomes
-        if: steps.sentinel.outputs.exit_code != '2' && steps.sentinel.outputs.exit_code != '1'
+        if: steps.sentinel.outputs.exit_code == '0' || steps.sentinel.outputs.exit_code == '3'
         run: |
           code="${{ steps.sentinel.outputs.exit_code }}"
           echo "exit_code=${code} verdict=${{ steps.sentinel.outputs.verdict }}"
           if [ "$code" = "3" ]; then
-            echo "SYSTEM_CHANGE: anchor agreement held; live metric movement is attributed to the system (no JUDGE_DRIFT issue)."
+            echo "SYSTEM_CHANGE: anchor agreement held; live metric movement is consistent with the system changing (no JUDGE_DRIFT issue)."
           elif [ "$code" = "0" ]; then
             echo "STABLE: no judge drift and no material system shift."
           else
-            echo "Unexpected exit code ${code}; treating as soft notice."
+            echo "Unexpected exit code ${code}."
+            exit 1
           fi
